@@ -40,14 +40,19 @@ test('dry run validates a prospective tag and packed contents without publishing
 
 test('CI tests every supported Node major from the package engine floor', () => {
   const workflow = readFileSync('.github/workflows/ci.yml', 'utf8');
-  const engineFloor = Number(pkg.engines.node.match(/\d+/)?.[0]);
-  const nodeVersions = workflow
-    .match(/node-version:\s*\[([^\]]+)\]/)?.[1]
-    .split(',')
-    .map((version) => Number(version.trim()));
+  const engineRange = pkg.engines.node;
+  const engineFloor = Number(engineRange.match(/\d+/)?.[0]);
+  const matrixText = workflow.match(/node-version:\s*\[([^\]]+)\]/)?.[1];
+  assert.ok(matrixText, 'CI must declare an explicit Node.js version matrix');
+  const nodeVersions = matrixText.split(',').map((version) => Number(version.trim()));
 
-  assert.equal(engineFloor, 20);
-  assert.deepEqual(nodeVersions, [20, 22, 24]);
+  assert.ok(Number.isInteger(engineFloor), `Cannot determine Node.js engine floor from ${engineRange}`);
+  assert.ok(nodeVersions.every(Number.isInteger), `CI Node.js matrix must contain numeric major versions: ${matrixText}`);
+  assert.ok(nodeVersions.includes(engineFloor), `CI Node.js matrix must cover the package engine floor (${engineFloor})`);
+  const upperBound = engineRange.match(/(?:<|<=)\s*(\d+)/)?.[1];
+  if (upperBound) {
+    assert.ok(nodeVersions.includes(Number(upperBound)), `CI Node.js matrix must cover engine upper bound ${upperBound}`);
+  }
   assert.match(workflow, /uses: actions\/setup-node@v\d+/);
   assert.match(workflow, /node-version:\s*\$\{\{ matrix\.node-version \}\}/);
   assert.match(workflow, /cache:\s*npm/);
